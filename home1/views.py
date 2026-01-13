@@ -1,38 +1,52 @@
-from django.shortcuts import render
 from rest_framework.generics import GenericAPIView
 from .serializer import PhoneSerializer
 from .models import Phone
-from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
+from rest_framework.views import APIView
+from rest_framework.response import Response
 from rest_framework import status
+from django.db.models import Q
+from rest_framework.pagination import PageNumberPagination
 #  Create your views here.
 
-class ListCreateAPIView(GenericAPIView):
-    serializer_class = PhoneSerializer
-    queryset = Phone.objects.all()
+class SearchAPIView(APIView):
 
-    def get(self,request):
-        serialize = self.get_serializer(self.get_queryset(),many=True)
-        data = {
-            "count":len(serialize.data),
-            "data":serialize.data
-        }
-        return Response(data)
+    def get(self, request):
+        query = request.query_params.get('q', '').strip()
 
-    def post(self,request):
-        serialize = self.get_serializer(data= request.data)
-        if serialize.is_valid():
-            serialize.save()
-            data = {
-                "msh":"saqlandi",
-                "data":serialize.data
-            }
-            return Response(data)
+        if not query:
+            return Response(
+                {"detail": "malumat 'q' "},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
-        data = {
-            "msg":"hatilik"
-        }
-        return Response(data)
+        results = Phone.objects.filter(
+            Q(number__icontains=query) |
+            Q(user_name__icontains=query)
+        )
+
+        serializer = PhoneSerializer(results, many=True)
+        return Response(serializer.data)
+
+
+class PhonePagination(PageNumberPagination):
+    page_size = 1
+    page_size_query_param = 'page_size'
+    max_page_size = 1
+
+class PhoneList(APIView):
+    pagination_class = PhonePagination
+
+    def get(self, request):
+        queryset = Phone.objects.all().order_by('-id')
+
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset(queryset, request)
+
+        serializer = PhoneSerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+
+
 
 
 class DetailPhoneAPIView(GenericAPIView):
@@ -101,3 +115,30 @@ class DetailPhoneAPIView(GenericAPIView):
                 "data":serializer.data
             }
             return Response(data)
+
+class ListCreateAPIView(GenericAPIView):
+    serializer_class = PhoneSerializer
+    queryset = Phone.objects.all()
+
+    def get(self,request):
+        serialize = self.get_serializer(self.get_queryset(),many=True)
+        data = {
+            "count":len(serialize.data),
+            "data":serialize.data
+        }
+        return Response(data)
+
+    def post(self,request):
+        serialize = self.get_serializer(data= request.data)
+        if serialize.is_valid():
+            serialize.save()
+            data = {
+                "msh":"saqlandi",
+                "data":serialize.data
+            }
+            return Response(data)
+
+        data = {
+            "msg":"hatilik"
+        }
+        return Response(data)
